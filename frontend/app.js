@@ -1,4 +1,8 @@
 import { streamChat } from './modules/chat.js';
+import { renderMarkdown } from './modules/markdown.js';
+import { store, loadHistory, saveHistory, getLastUserMessage } from './modules/history.js';
+import { createVoiceController } from './modules/voice.js';
+import { getSkillLabel, isValidSkill } from './modules/skills.js';
 
 const $ = (s) => document.querySelector(s);
 const app = $('.app');
@@ -7,38 +11,24 @@ const messages = $('#messages');
 const thread = $('#thread');
 
 const MODELS = { fast: 'Rapide', reasoning: 'Raisonnement' };
-const SKILLS = {
-  'paper-math': 'Paper Math',
-  'world-timezones': 'World Timezones',
-  'chart-plotter': 'Chart Plotter',
-};
 
-const store = {
-  get(k, d) {
-    try {
-      return JSON.parse(localStorage.getItem('astria.' + k)) ?? d;
-    } catch {
-      return d;
-    }
-  },
-  set(k, v) {
-    try {
-      localStorage.setItem('astria.' + k, JSON.stringify(v));
-    } catch {
-      /* stockage indisponible */
-    }
-  },
-};
-
-let history = store.get('history', []);
+let history = loadHistory();
 let model = store.get('model', 'fast');
 let skill = null;
 let attachment = null;
 let controller = null;
 
 const icons = () => window.lucide && lucide.createIcons();
+
+const voice = createVoiceController({
+  voiceRoot: $('#voice'),
+  statusEl: $('#status'),
+  clockEl: $('#clock'),
+  transcriptEl: $('#transcript'),
+});
+
 const show = (view) => {
-  if (view !== 'voice') stopListening();
+  if (view !== 'voice') voice.stopListening();
   app.dataset.view = view;
 };
 
@@ -48,27 +38,12 @@ function setTheme(t) {
 }
 
 function setModel(m) {
-  model = m;
-  store.set('model', m);
-  $('#modelName').textContent = 'DeepSeek · ' + MODELS[m];
+  model = m in MODELS ? m : 'fast';
+  store.set('model', model);
+  $('#modelName').textContent = 'DeepSeek · ' + MODELS[model];
   document
     .querySelectorAll('[data-model]')
-    .forEach((b) => b.setAttribute('aria-checked', b.dataset.model === m));
-}
-
-/* Rendu sûr : aucun innerHTML, les blocs ``` deviennent des <pre> */
-function renderContent(container, text) {
-  container.textContent = '';
-  text.split('```').forEach((part, i) => {
-    if (!part) return;
-    if (i % 2) {
-      const pre = document.createElement('pre');
-      pre.textContent = part.replace(/^[\w+-]*\n/, '');
-      container.append(pre);
-    } else {
-      container.append(part);
-    }
-  });
+    .forEach((b) => b.setAttribute('aria-checked', b.dataset.model === model));
 }
 
 function bubble(role, text) {
@@ -76,7 +51,7 @@ function bubble(role, text) {
   el.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
 
   const body = document.createElement('div');
-  renderContent(body, text);
+  renderMarkdown(body, text);
   el.append(body);
 
   messages.append(el);
@@ -99,7 +74,7 @@ function ensureThinkingBlock(msgObj) {
 
 function refresh() {
   $('#start').hidden = history.length > 0;
-  const last = [...history].reverse().find((m) => m.role === 'user');
+  const last = getLastUserMessage(history);
   $('#histText').textContent = last ? last.content : 'Aucune conversation pour le moment';
   $('#resumeLabel').textContent = last ? 'Reprendre' : 'Commencer';
 }
@@ -121,28 +96,33 @@ function chips() {
     };
     box.append(b);
   };
-  if (skill) add(SKILLS[skill], () => (skill = null));
+  if (skill) add(getSkillLabel(skill), () => (skill = null));
   if (attachment) add(attachment.name, () => (attachment = null));
   icons();
 }
 
 function busy(on) {
-  $('#send').setAttribute('aria-label', on ? 'Arrêter' : 'Envoyer');
-  $('#send').innerHTML = `<i data-lucide="${on ? 'square' : 'arrow-up'}"></i>`;
+  const sendBtn = $('#send');
+  sendBtn.setAttribute('aria-label', on ? 'Arrêter' : 'Envoyer');
+  sendBtn.textContent = '';
+  const icon = document.createElement('i');
+  icon.dataset.lucide = on ? 'square' : 'arrow-up';
+  sendBtn.append(icon);
   icons();
 }
 
 async function send(text) {
-  const content = attachment
-    ? `${text}\n\nFichier ${attachment.name} :\n\`\`\`\n${attachment.text}\n\`\`\``
+  const attached = attachment;
+  const content = attached
+    ? `${text}\n\nFichier ${attached.name} :\n\`\`\`\n${attached.text}\n\`\`\``
     : text;
 
   history.push({ role: 'user', content });
-  bubble('user', attachment ? `${text}\n[${attachment.name}]` : text);
+  bubble('user', attached ? `${text}\n[${attached.name}]` : text);
   attachment = null;
   chips();
   refresh();
-  store.set('history', history);
+  saveHistory(history);
 
   const out = bubble('assistant', '…');
   let lastAnswer = '';
@@ -162,7 +142,7 @@ async function send(text) {
       },
       onDelta: (answer) => {
         lastAnswer = answer;
-        renderContent(out.body, answer || '…');
+        renderMarkdown(out.body, answer || '…');
         thread.scrollTop = thread.scrollHeight;
       },
     });
@@ -173,7 +153,7 @@ async function send(text) {
       if (lastAnswer) {
         bubble('assistant', msg).el.classList.add('error');
       } else {
-        renderContent(out.body, msg);
+        renderMarkdown(out.body, msg);
         out.el.classList.add('error');
       }
     } else if (!lastAnswer) {
@@ -181,73 +161,11 @@ async function send(text) {
     }
   }
 
-  if (ctl !== controller) return; /* discussion réinitialisée entre-temps */
+  if (ctl !== controller) return;
   if (lastAnswer) history.push({ role: 'assistant', content: lastAnswer });
-  store.set('history', history);
+  saveHistory(history);
   controller = null;
   busy(false);
-}
-
-/* Voix : reconnaissance du navigateur (DeepSeek ne traite que le texte) */
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-let timer = null;
-let heard = '';
-
-function stopListening() {
-  clearInterval(timer);
-  if (rec) {
-    rec.onresult = rec.onend = rec.onerror = null;
-    rec.abort();
-    rec = null;
-  }
-  $('#voice').classList.remove('listening');
-}
-
-function resetVoice(status = 'Touche le micro') {
-  stopListening();
-  heard = '';
-  $('#status').textContent = status;
-  $('#clock').textContent = '00:00';
-  $('#transcript').innerHTML = 'Parle naturellement, Astria <b>écoute et répond</b>';
-}
-
-function listen() {
-  if (rec) {
-    rec.stop();
-    return;
-  }
-  if (!Recognition) {
-    $('#status').textContent = 'Reconnaissance vocale non prise en charge par ce navigateur';
-    return;
-  }
-  resetVoice('Écoute en cours…');
-  rec = new Recognition();
-  rec.lang = 'fr-FR';
-  rec.interimResults = true;
-  rec.continuous = true;
-  rec.onresult = (e) => {
-    heard = [...e.results].map((r) => r[0].transcript).join('');
-    $('#transcript').textContent = heard;
-  };
-  rec.onerror = (e) => {
-    stopListening();
-    $('#status').textContent =
-      e.error === 'not-allowed' ? 'Micro refusé' : 'Erreur micro : ' + e.error;
-  };
-  rec.onend = () => {
-    stopListening();
-    $('#status').textContent = heard ? 'Valide pour envoyer' : 'Rien entendu';
-  };
-  rec.start();
-  $('#voice').classList.add('listening');
-  const t0 = Date.now();
-  timer = setInterval(() => {
-    const s = Math.floor((Date.now() - t0) / 1000);
-    $('#clock').textContent = [s / 60, s % 60]
-      .map((n) => String(Math.floor(n)).padStart(2, '0'))
-      .join(':');
-  }, 500);
 }
 
 function newChat() {
@@ -255,10 +173,11 @@ function newChat() {
   controller = null;
   busy(false);
   history = [];
-  skill = attachment = null;
+  skill = null;
+  attachment = null;
   messages.textContent = '';
   input.value = '';
-  store.set('history', history);
+  saveHistory(history);
   chips();
   refresh();
   show('chat');
@@ -274,18 +193,18 @@ const actions = {
   },
   new: newChat,
   voice: () => {
-    resetVoice();
+    voice.reset();
     show('voice');
   },
   toggleModel: () => setModel(model === 'fast' ? 'reasoning' : 'fast'),
   attach: () => $('#file').click(),
-  listen,
+  listen: () => voice.toggleListen(),
   cancel: () => {
-    resetVoice();
+    voice.reset();
     show('chat');
   },
   confirm: () => {
-    const text = heard.trim();
+    const text = voice.getTranscript().trim();
     if (!text) {
       $('#status').textContent = 'Rien à envoyer';
       return;
@@ -300,9 +219,9 @@ const actions = {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.action) actions[b.dataset.action]();
+  if (b.dataset.action && actions[b.dataset.action]) actions[b.dataset.action]();
   if (b.dataset.model) setModel(b.dataset.model);
-  if (b.dataset.skill) {
+  if (b.dataset.skill && isValidSkill(b.dataset.skill)) {
     skill = b.dataset.skill;
     chips();
     show('chat');
@@ -360,7 +279,7 @@ $('#file').addEventListener('change', async (e) => {
 setTheme(
   store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 );
-setModel(model in MODELS ? model : 'fast');
+setModel(model);
 history.forEach((m) => bubble(m.role, m.content));
 refresh();
 icons();
