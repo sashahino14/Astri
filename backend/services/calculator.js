@@ -1,10 +1,11 @@
-// backend/services/time.js
-export function getZoneInfo(timeZone = 'Africa/Abidjan') {
-  const now = new Date();
-  const formatted = new Intl.DateTimeFormat('fr-FR', {
-    timeZone,
-    dateStyle: 'full',
-    timeStyle: 'medium',
-  }).format(now);
-  return { timeZone, formatted, iso: now.toISOString() };
+// backend/services/calculator.js
+export function evalSimpleExpression(expr) {
+  if (typeof expr !== 'string' || !/^[0-9+\-*/().%\s]+$/.test(expr)) {
+    throw new Error('Expression non autorisée');
+  }
+  const result = Function(`"use strict"; return (${expr});`)();
+  if (typeof result !== 'number' || !Number.isFinite(result)) {
+    throw new Error('Résultat invalide');
+  }
+  return result;
 }
