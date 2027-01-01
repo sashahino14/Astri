@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Astria</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" data-view="home">
+
+  <section class="screen" id="home">
+    <header class="bar">
+      <span class="brand"><span class="logo"><img src="logo.svg" alt="" onerror="this.remove()"></span>Astria</span>
+      <span class="grow"></span>
+      <button class="round" data-action="theme" aria-label="Changer de thème"><i data-lucide="sun-moon"></i></button>
+    </header>
+    <div class="scroll">
+      <h1>Salut, Hino !</h1>
+      <p class="muted">La déesse du codage. Demande, elle répond.</p>
+
+      <div class="models" role="radiogroup" aria-label="Modèle">
+        <button class="glass tile" role="radio" data-model="fast"><span class="ic"><i data-lucide="zap"></i></span>Rapide</button>
+        <button class="glass tile" role="radio" data-model="reasoning"><span class="ic"><i data-lucide="brain"></i></span>Raisonnement</button>
+      </div>
+
+      <div class="glass history">
+        <div>
+          <h2>Mon historique</h2>
+          <p class="muted" id="histText">Aucune conversation pour le moment</p>
+          <button class="pill primary" data-action="resume"><span id="resumeLabel">Commencer</span><i data-lucide="arrow-right"></i></button>
+        </div>
+        <span class="halftone" aria-hidden="true"></span>
+      </div>
+
+      <h2 class="section">Outils</h2>
+      <div class="tools">
+        <button class="glass card tall" data-action="voice">
+          <span class="ic"><i data-lucide="mic"></i></span>
+          <span class="halftone orb-mini" aria-hidden="true"></span>
+          <strong>Chat vocal</strong><small>Parle, Astria transcrit et répond</small>
+        </button>
+        <button class="glass card" data-skill="paper-math"><span class="ic"><i data-lucide="sigma"></i></span><strong>Paper Math</strong></button>
+        <button class="glass card" data-skill="world-timezones"><span class="ic"><i data-lucide="globe"></i></span><strong>World Timezones</strong></button>
+        <button class="glass card wide" data-skill="chart-plotter"><span class="ic"><i data-lucide="chart-line"></i></span><strong>Chart Plotter</strong></button>
+      </div>
+    </div>
+    <div class="quick glass">
+      <button class="round" data-action="new" aria-label="Nouvelle discussion"><i data-lucide="plus"></i></button>
+      <button class="fake-input" data-action="chat">Écris ton message</button>
+      <button class="round primary" data-action="voice" aria-label="Chat vocal"><i data-lucide="mic"></i></button>
+    </div>
+  </section>
+
+  <section class="screen" id="chat">
+    <header class="bar">
+      <button class="round back" data-action="home" aria-label="Fermer"><i data-lucide="x"></i></button>
+      <span class="grow"></span>
+      <button class="pill glass accent" data-action="toggleModel"><span id="modelName"></span><i data-lucide="chevron-down"></i></button>
+      <button class="round" data-action="new" aria-label="Nouvelle discussion"><i data-lucide="square-pen"></i></button>
+    </header>
+    <div class="scroll" id="thread">
+      <div id="start">
+        <h1>Pose ta question</h1>
+        <p class="muted">Obtiens une réponse instantanée</p>
+        <button class="glass row" data-prompt="Aide-moi à déboguer ce code : "><span class="ic"><i data-lucide="bug"></i></span><span><strong>Déboguer</strong><small>Trouver et corriger une erreur</small></span></button>
+        <button class="glass row" data-prompt="Explique-moi simplement : "><span class="ic"><i data-lucide="lightbulb"></i></span><span><strong>Expliquer</strong><small>Comprendre une notion</small></span></button>
+        <button class="glass row" data-prompt="Écris le code complet pour : "><span class="ic"><i data-lucide="code"></i></span><span><strong>Coder</strong><small>Générer un fichier complet</small></span></button>
+      </div>
+      <div id="messages" aria-live="polite"></div>
+    </div>
+    <form class="composer glass" id="composer">
+      <div class="chips" id="chips"></div>
+      <textarea id="input" rows="1" placeholder="Écris ton message" aria-label="Message"></textarea>
+      <div class="actions">
+        <button type="button" class="round" data-action="attach" aria-label="Joindre un fichier texte"><i data-lucide="paperclip"></i></button>
+        <input type="file" id="file" hidden accept=".txt,.md,.js,.ts,.py,.html,.css,.json,.csv">
+        <span class="grow"></span>
+        <button type="button" class="round" data-action="voice" aria-label="Chat vocal"><i data-lucide="mic"></i></button>
+        <button type="submit" class="round primary" id="send" aria-label="Envoyer"><i data-lucide="arrow-up"></i></button>
+      </div>
+    </form>
+  </section>
+
+  <section class="screen" id="voice">
+    <header class="bar">
+      <button class="round" data-action="chat" aria-label="Retour"><i data-lucide="chevron-left"></i></button>
+      <strong class="title">Chat vocal</strong>
+      <span class="spacer"></span>
+    </header>
+    <div class="voice-body">
+      <p id="status" role="status">Touche le micro</p>
+      <span class="halftone orb" aria-hidden="true"></span>
+      <p class="transcript" id="transcript">Parle naturellement, Astria <b>écoute et répond</b></p>
+      <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <button class="round primary big" data-action="listen" aria-label="Activer le micro"><i data-lucide="mic"></i></button>
+      <div class="voice-actions">
+        <button class="round" data-action="cancel" aria-label="Annuler"><i data-lucide="x"></i></button>
+        <span id="clock">00:00</span>
+        <button class="round" data-action="confirm" aria-label="Envoyer la transcription"><i data-lucide="check"></i></button>
+      </div>
+    </div>
+  </section>
+</div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
